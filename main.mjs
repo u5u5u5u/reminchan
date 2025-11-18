@@ -21,6 +21,9 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// リマインドファイルのパス
+const remindersPath = path.join(__dirname, "reminders.json");
+
 // Discord Botクライアントを作成
 const client = new Client({
   intents: [
@@ -60,7 +63,78 @@ for (const folder of commandFolders) {
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`🎉 ${readyClient.user.tag} が正常に起動しました！`);
   console.log(`📊 ${client.guilds.cache.size} つのサーバーに参加中`);
+
+  // リマインドチェック機能を開始
+  startReminderCheck();
 });
+
+// リマインドデータを読み込む
+function loadReminders() {
+  try {
+    if (fs.existsSync(remindersPath)) {
+      const data = fs.readFileSync(remindersPath, "utf8");
+      return JSON.parse(data);
+    }
+  } catch (error) {
+    console.error("リマインドデータの読み込みエラー:", error);
+  }
+  return [];
+}
+
+// リマインドデータを保存する
+function saveReminders(reminders) {
+  try {
+    fs.writeFileSync(remindersPath, JSON.stringify(reminders, null, 2), "utf8");
+  } catch (error) {
+    console.error("リマインドデータの保存エラー:", error);
+  }
+}
+
+// リマインドをチェックして送信する
+async function checkAndSendReminders() {
+  const reminders = loadReminders();
+  const now = new Date();
+  const remainingReminders = [];
+
+  for (const reminder of reminders) {
+    const remindDate = new Date(reminder.remindDate);
+
+    // リマインド時刻を過ぎているかチェック
+    if (now >= remindDate) {
+      try {
+        const channel = await client.channels.fetch(reminder.channelId);
+        if (channel && channel.isTextBased()) {
+          const targetDate = new Date(reminder.targetDate);
+          const formatDate = `${targetDate.getFullYear()}年${
+            targetDate.getMonth() + 1
+          }月${targetDate.getDate()}日`;
+
+          await channel.send(
+            `🔔 **リマインド**\n<@${reminder.userId}> さん、明日（${formatDate}）の予定をお知らせします！\n忘れずに準備してくださいね！`
+          );
+          console.log(`📬 リマインドを送信しました: ${reminder.id}`);
+        }
+      } catch (error) {
+        console.error(`リマインド送信エラー (${reminder.id}):`, error);
+      }
+    } else {
+      // まだ時刻が来ていないリマインドは残す
+      remainingReminders.push(reminder);
+    }
+  }
+
+  // 送信済みのリマインドを削除して保存
+  if (remainingReminders.length !== reminders.length) {
+    saveReminders(remainingReminders);
+  }
+}
+
+// 定期的にリマインドをチェック（1分ごと）
+function startReminderCheck() {
+  console.log("⏰ リマインドチェック機能を開始しました");
+  checkAndSendReminders(); // 起動時に1回実行
+  setInterval(checkAndSendReminders, 60000); // 1分ごとにチェック
+}
 
 // スラッシュコマンドの処理
 client.on(Events.InteractionCreate, async (interaction) => {
