@@ -2,8 +2,12 @@
   "name": "reminchan",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "type": "module",
+  "main": "main.mjs",
   "scripts": {
+    "start": "node main.mjs",
+    "deploy": "node deploy-commands.js",
+    "clear": "node clear-commands.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

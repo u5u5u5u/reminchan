@@ -1,12 +1,25 @@
 // main.mjs - Discord Botのメインプログラム
 
 // 必要なライブラリを読み込み
-import { Client, GatewayIntentBits } from "discord.js";
+import {
+  Client,
+  Collection,
+  Events,
+  GatewayIntentBits,
+  MessageFlags,
+} from "discord.js";
 import dotenv from "dotenv";
 import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // .envファイルから環境変数を読み込み
 dotenv.config();
+
+// __dirnameをESモジュールで使用するための設定
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Discord Botクライアントを作成
 const client = new Client({
@@ -18,10 +31,63 @@ const client = new Client({
   ],
 });
 
+// スラッシュコマンドのコレクションを設定
+client.commands = new Collection();
+const foldersPath = path.join(__dirname, "commands");
+const commandFolders = fs.readdirSync(foldersPath);
+
+for (const folder of commandFolders) {
+  const commandsPath = path.join(foldersPath, folder);
+  const commandFiles = fs
+    .readdirSync(commandsPath)
+    .filter((file) => file.endsWith(".js"));
+  for (const file of commandFiles) {
+    const filePath = path.join(commandsPath, file);
+    // ESモジュールとして動的インポート
+    const command = await import(`file://${filePath}`);
+    const commandModule = command.default || command;
+    if ("data" in commandModule && "execute" in commandModule) {
+      client.commands.set(commandModule.data.name, commandModule);
+    } else {
+      console.log(
+        `[WARNING] The command at ${filePath} is missing a required "data" or "execute" property.`
+      );
+    }
+  }
+}
+
 // Botが起動完了したときの処理
-client.once("ready", () => {
-  console.log(`🎉 ${client.user.tag} が正常に起動しました！`);
+client.once(Events.ClientReady, (readyClient) => {
+  console.log(`🎉 ${readyClient.user.tag} が正常に起動しました！`);
   console.log(`📊 ${client.guilds.cache.size} つのサーバーに参加中`);
+});
+
+// スラッシュコマンドの処理
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+  const command = interaction.client.commands.get(interaction.commandName);
+
+  if (!command) {
+    console.error(`No command matching ${interaction.commandName} was found.`);
+    return;
+  }
+
+  try {
+    await command.execute(interaction);
+  } catch (error) {
+    console.error(error);
+    if (interaction.replied || interaction.deferred) {
+      await interaction.followUp({
+        content: "There was an error while executing this command!",
+        flags: MessageFlags.Ephemeral,
+      });
+    } else {
+      await interaction.reply({
+        content: "There was an error while executing this command!",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  }
 });
 
 // メッセージが送信されたときの処理
