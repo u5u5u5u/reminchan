@@ -41,15 +41,51 @@ export default {
         .setDescription("実施日（例: 2025-11-20 または 11/20）")
         .setRequired(true)
     )
-    .addUserOption((option) =>
+    .addStringOption((option) =>
       option
         .setName("担当者")
-        .setDescription("リマインドする担当者")
+        .setDescription(
+          "担当者を@メンションで指定（複数可、例: @user1 @user2 @user3）"
+        )
         .setRequired(true)
     ),
   async execute(interaction) {
     const dateString = interaction.options.getString("実施日");
-    const user = interaction.options.getUser("担当者");
+    const mentionsString = interaction.options.getString("担当者");
+
+    // メンションからユーザーIDを抽出
+    const userIdMatches = mentionsString.matchAll(/<@!?(\d+)>/g);
+    const userIds = [...userIdMatches].map((match) => match[1]);
+
+    if (userIds.length === 0) {
+      await interaction.reply({
+        content:
+          "❌ 担当者を@メンションで指定してください。\n例: `@user1 @user2`",
+        ephemeral: true,
+      });
+      return;
+    }
+
+    // ユーザーオブジェクトとメンバー情報を取得
+    const users = [];
+    const members = [];
+    for (const userId of userIds) {
+      try {
+        const user = await interaction.client.users.fetch(userId);
+        users.push(user);
+
+        // サーバーメンバー情報を取得（ニックネーム用）
+        try {
+          const member = await interaction.guild.members.fetch(userId);
+          members.push(member);
+        } catch (error) {
+          console.error(`メンバー取得エラー (${userId}):`, error);
+          members.push(null);
+        }
+      } catch (error) {
+        console.error(`ユーザー取得エラー (${userId}):`, error);
+      }
+    }
 
     // 日付のパース
     let targetDate;
@@ -80,7 +116,7 @@ export default {
     // リマインド日時を計算（前日の18時）
     const remindDate = new Date(targetDate);
     remindDate.setDate(remindDate.getDate() - 1);
-    remindDate.setHours(17, 10, 0, 0);
+    remindDate.setHours(18, 0, 0, 0);
 
     // 過去の日時チェック
     if (remindDate.getTime() < Date.now()) {
@@ -93,16 +129,20 @@ export default {
 
     // リマインドデータを保存
     const reminders = loadReminders();
-    const newReminder = {
-      id: Date.now().toString(),
-      channelId: interaction.channelId,
-      userId: user.id,
-      targetDate: targetDate.toISOString(),
-      remindDate: remindDate.toISOString(),
-      createdAt: new Date().toISOString(),
-      createdBy: interaction.user.id,
-    };
-    reminders.push(newReminder);
+
+    // 各担当者に対してリマインドを作成
+    for (const user of users) {
+      const newReminder = {
+        id: `${Date.now()}-${user.id}`,
+        channelId: interaction.channelId,
+        userId: user.id,
+        targetDate: targetDate.toISOString(),
+        remindDate: remindDate.toISOString(),
+        createdAt: new Date().toISOString(),
+        createdBy: interaction.user.id,
+      };
+      reminders.push(newReminder);
+    }
     saveReminders(reminders);
 
     const formatDate = (date) => {
@@ -111,12 +151,25 @@ export default {
       }月${date.getDate()}日`;
     };
 
+    // サーバーニックネームまたは@付きユーザー名を表示
+    const userNames = users
+      .map((user, index) => {
+        const member = members[index];
+        // サーバーニックネームがあればそれを使用
+        if (member && member.nickname) {
+          return member.nickname;
+        }
+        // なければ@付きユーザー名
+        return `${user.displayName}`;
+      })
+      .join(", ");
+
     await interaction.reply(
       `リマインドを設定しました！\n📅 実施日: ${formatDate(
         targetDate
-      )}\n⏰ リマインド: ${formatDate(remindDate)} 18:00\n👤 担当者: <@${
-        user.id
-      }>`
+      )}\n⏰ リマインド: ${formatDate(
+        remindDate
+      )} 18:00\n👤 担当者: ${userNames}`
     );
   },
 };
