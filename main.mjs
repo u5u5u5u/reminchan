@@ -109,8 +109,12 @@ async function checkAndSendReminders() {
             targetDate.getMonth() + 1
           }月${targetDate.getDate()}日`;
 
+          // 複数の担当者に対応（userIdsが配列の場合と、古い形式のuserIdの場合の両方に対応）
+          const userIds = reminder.userIds || [reminder.userId];
+          const mentions = userIds.map((id) => `<@${id}>`).join(" ");
+
           await channel.send(
-            `🔔 **リマインド**\n<@${reminder.userId}> さん、明日（${formatDate}）の予定をお知らせします！\n忘れずに準備してくださいね！`
+            `🔔 **リマインド**\n${mentions}\n明日（${formatDate}）はよろしくお願いします！\n忘れずに準備してくださいね！`
           );
           console.log(`📬 リマインドを送信しました: ${reminder.id}`);
         }

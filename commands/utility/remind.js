@@ -130,19 +130,17 @@ export default {
     // リマインドデータを保存
     const reminders = loadReminders();
 
-    // 各担当者に対してリマインドを作成
-    for (const user of users) {
-      const newReminder = {
-        id: `${Date.now()}-${user.id}`,
-        channelId: interaction.channelId,
-        userId: user.id,
-        targetDate: targetDate.toISOString(),
-        remindDate: remindDate.toISOString(),
-        createdAt: new Date().toISOString(),
-        createdBy: interaction.user.id,
-      };
-      reminders.push(newReminder);
-    }
+    // 複数の担当者を1つのリマインドにまとめて作成
+    const newReminder = {
+      id: `${Date.now()}`,
+      channelId: interaction.channelId,
+      userIds: userIds, // 複数のユーザーIDを配列で保存
+      targetDate: targetDate.toISOString(),
+      remindDate: remindDate.toISOString(),
+      createdAt: new Date().toISOString(),
+      createdBy: interaction.user.id,
+    };
+    reminders.push(newReminder);
     saveReminders(reminders);
 
     const formatDate = (date) => {
